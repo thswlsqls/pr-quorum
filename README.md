@@ -14,22 +14,22 @@
   <img src="assets/inline-comment-en.png" alt="Inline comment and follow-up verdict on PR #67" width="49%">
 </p>
 
-Above: a review the bot left on PR #67, a real PR. The review follows the PR's language. Stage 1 left 2 nits and 1 praise. Stage 2 judged both nits `addressed`, Stage 3 found nothing missed, the risk score was 0 (`low`), and the chain merged it.
+The images show a review posted by the bot on [PR #67](https://github.com/thswlsqls/pr-quorum/pull/67). The review uses the PR's language. Stage 1 identified two nits and one point of praise. Stage 2 marked both nits `addressed`, and Stage 3 found no missed defects. The risk score was 0 (`low`), so the chain merged the PR.
 
-A Claude Code plugin that reviews your GitHub PRs with several Claude sessions, has an author session apply the review, checks the fixes, re-runs the build and tests, and uses a risk score to decide whether to merge.
+pr-quorum is a Claude Code plugin that reviews GitHub PRs through several Claude sessions. An author session applies the review, separate stages check the fixes and rerun the build and tests, and a risk score informs the merge decision.
 
-Sessions run on Sonnet by default. On one backend repository, 14 chains from review to merge gate (2026-10-25–27, 0.10–0.15) cost $1.4–4.4 in Claude usage (median $2.7) and took 4–12 minutes (median 8); 7 more on 2026-10-28, whose Stage 1 ran outside the chain, cost $7.0–19.3 and took 12–43 minutes without it, so real chains can cost several times the median; on Claude Code's default model they cost $11–30 and took 19–47 minutes. Sonnet was picked on a 3-PR benchmark with 6 planted defects, labelled by Claude, not by a person: one run each found all 6 at about $2 against $15.5 per PR, and later Sonnet runs found 5–6. That sample is too small to call the two equal in quality. It needs a second GitHub account for the bot and an always-on machine (Requirements).
+Sessions use Sonnet by default. On one backend repository, 14 review-to-merge-gate chains run from October 25–27, 2026 (version 0.10–0.15), cost $1.40–$4.40 in Claude usage (median $2.70), and took 4–12 minutes (median 8). Seven additional runs on October 28, with Stage 1 performed outside the chain, cost $7.00–$19.30 and took 12–43 minutes. Actual runs can therefore cost several times the median. Using Claude Code's default model, runs cost $11–$30 and took 19–47 minutes. Sonnet was selected using a benchmark of three PRs containing six planted defects. Claude, rather than a person, labelled the defects. One run per model found all six at approximately $2 per PR with Sonnet, compared with $15.50 using the default model. Later Sonnet runs found five or six. This sample is too small to establish equal review quality. The setup requires a separate GitHub account for the bot and an always-on machine (see [Requirements](#requirements)).
 
-Request a review from your bot account on a PR and the rest runs unattended. The review is posted like a human reviewer's: one summary plus inline comments on lines of code.
+Request a review from the bot account on a PR to start the chain. The bot posts one summary and inline comments on the relevant code, as a human reviewer would.
 
 ## How it works
 
 | Stage | What it does |
 |---|---|
-| Stage 1 · review | Four judges review the PR on separate axes without seeing each other's results. A challenger re-checks `critical`/`major` findings against the code (all of them up to 10; above that every `critical`, topped up from `major` to 3), and three verifiers re-read the review. A defect that is a pattern lists every place it occurs in the diff; one the PR did not introduce is marked pre-existing and does not block. The summary opens with the number of blocking comments. Up to `limits.stage1.max_rounds` rounds (3 in the template, 5 without the key) — the session keeps this cap; the chain enforces only `limits` time and cost |
-| Author | A separate session (`/pr-quorum:author`) fixes the code and pushes to the PR branch with your gh account. It never force-pushes, merges, or approves |
-| Stage 2 · followup | Replies in each thread with `addressed`, `partial`, `not-addressed`, or `regressed` (the fix introduced a new defect) |
-| Stage 3 · measured | Re-runs the build and tests on the fixed commit and looks for defects the review missed (`P`) |
+| Stage 1 · review | Four judges review separate criteria without seeing one another's findings. A challenger checks `critical` and `major` findings against the code: all findings when there are 10 or fewer; otherwise, every `critical` finding and up to three `major` findings. The review lists every occurrence of a recurring defect in the diff. Findings the PR did not introduce are marked pre-existing and do not block the merge. The summary starts with the number of blocking comments. Stage 1 runs for up to `limits.stage1.max_rounds` rounds (3 in the template, or 5 when unset). The session enforces this cap; the chain enforces only the time and cost limits. |
+| Author | A separate session (`/pr-quorum:author`) fixes the code and pushes to the PR branch using your gh account. It does not force-push, merge, or approve. |
+| Stage 2 · follow-up | Replies in each thread with `addressed`, `partial`, `not-addressed`, or `regressed` (the fix introduced a new defect). |
+| Stage 3 · measured | Reruns the build and tests on the fixed commit and checks for defects missed by the review (`P`). |
 
 <details>
 <summary>Stage 1 · review (judges → challenger → verifiers)</summary>
@@ -72,9 +72,9 @@ flowchart TD
   D --> P(["Reply in each<br/>thread, once"])
 ```
 
-Stage 2 runs after the author fixes the Stage 1 comments (the chain records an empty pass instead when that fix pushed nothing), and again after the author's second pass (following Stage 3) if that pass pushed.
+Stage 2 runs after the author addresses the Stage 1 comments. If the author does not push a fix, the chain records an empty pass. Stage 2 runs again after Stage 3 if the author's second pass includes a push.
 
-Any `regressed` verdict left blocks the merge gate, and so does a blocking comment whose latest verdict is not `addressed`. Lenses: [`rules/01-stages.md`](rules/01-stages.md) §2-1.
+The merge gate blocks if any comment remains `regressed` or if a blocking comment's latest verdict is not `addressed`. See the review lenses in [`rules/01-stages.md`](rules/01-stages.md) §2-1.
 
 </details>
 
@@ -391,7 +391,7 @@ flowchart LR
   A1 -- "push, reply" --> AS["author-push.sh<br/>author-reply.sh<br/>your gh account<br/>push: no force"]
 ```
 
-Builds and tests run code the PR controls, so they run in an OS sandbox (`sandbox-exec` on macOS, `bwrap` on Linux) with an emptied environment: the build cannot read credential files or write outside the worktree, the temp folder, and its own cache root. What it still leaves open is in [`docs/harness.md`](docs/harness.md#3-1-build-sandbox) §3-1.
+Builds and tests execute code controlled by the PR. They run in an OS sandbox (`sandbox-exec` on macOS, `bwrap` on Linux) with an empty environment. The build cannot read credential files or write outside the worktree, temporary folder, and its cache root. See [`docs/harness.md`](docs/harness.md#3-1-build-sandbox) §3-1 for the sandbox's remaining limitations.
 
 Not shown: the merge gate holds every blocking comment until Stage 2 judges it `addressed`, rather than taking the author's word that it was fixed, reads the head's CI checks if the repository has any, reads the test result of the newest author pass that ran tests, and stops at `needs-human` when Stage 1 launched no judges. A test result of `not measured` (no command, or no sandbox on this host) passes, unless an earlier pass failed; an author pass that pushed with no result, or any value other than `pass`, `fail`, `skip`, or `not measured`, stops. It still trusts the author session's report of its test run, and the Stage 1 session's record of which summary-body findings are blocking. Stage 3 records each defect's origin class and grade (`pr-quorum.sh origins`); a `critical`·`major` `Q` or `N` that no later Stage 2 judged `addressed` stops at `needs-human`, and so does a Stage 3 reply with no origin record. So does a test file removed, a skip marker added, or fewer assert lines in a test file between the commit Stage 1 reviewed and the head — counted from the diff, so a changed expected value is not caught.
 
