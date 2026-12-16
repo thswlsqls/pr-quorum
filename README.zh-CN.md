@@ -2,7 +2,7 @@
   <a href="./README.md">English</a> | <a href="./README.ko.md">한국어</a> | <strong>简体中文</strong>
 </p>
 
-> 本文译自[英文版](./README.md)。内容不一致时以英文版为准。基准: `README.md` @ `4b46b0e`
+> 本文根据[英文版](./README.md)翻译。如内容存在差异，请以英文版为准。基准：`README.md` @ `aaac6fa`
 
 <p align="center">
   <picture>
@@ -16,22 +16,22 @@
   <img src="assets/inline-comment-zh-CN.png" alt="PR #69 的行内评论与后续判定" width="49%">
 </p>
 
-上图是机器人在真实 PR #69 上留下的评审。评审文字跟随 PR 的语言。Stage 1 留下了 1 条 nitpick 和 2 条表扬。Stage 2 判定这条 nitpick 为 `addressed`，Stage 3 未发现遗漏，风险分 0(`low`)，链路完成了合并。
+上图展示了机器人在真实 PR #69 上发布的评审。评审使用 PR 所用的语言。Stage 1 提出了 1 条 nitpick 和 2 条肯定意见；Stage 2 将该 nitpick 判定为 `addressed`，Stage 3 未发现遗漏。风险分为 0(`low`)，因此链路完成了合并。
 
-一个让多个 Claude 会话分工评审 GitHub PR 的 Claude Code 插件。作者会话落实评审意见后，它核对修复、重新运行构建和测试，再用风险分决定是否合并。
+pr-quorum 是一款 Claude Code 插件，使用多个 Claude 会话评审 GitHub PR。作者会话落实评审意见后，后续阶段会核验修复并重新运行构建和测试，最后依据风险分决定是否合并。
 
-会话默认使用 Sonnet。在一个后端仓库上，从评审到合并关卡跑完的 14 条链（2026-10-25–27，0.10–0.15）消耗 $1.4–4.4 的 Claude 用量（中位数 $2.7），耗时 4–12 分钟（中位数 8）；2026-10-28 的另外 7 条链的 Stage 1 在链外运行，不计它仍为 $7.0–19.3、12–43 分钟，所以实际的链可能是中位数的数倍；使用 Claude Code 默认模型时为 $11–30、19–47 分钟。Sonnet 是根据含 6 个预埋缺陷的 3 个 PR 基准选定的，标注由 Claude 而非人完成：各跑一次时两者都找到全部 6 个（每个 PR 约 $2 对 $15.5），之后的 Sonnet 运行找到 5–6 个。这个样本不足以说明两者质量相同。需要另一个 GitHub 账号作为机器人，以及一台常开的机器（Requirements）。
+会话默认使用 Sonnet。在一个后端仓库中，14 条链从评审运行至合并关卡（2026-10-25 至 27，版本 0.10–0.15），Claude 用量为 $1.4–4.4（中位数 $2.7），耗时 4–12 分钟（中位数 8 分钟）。2026-10-28 的另外 7 次运行在链路之外执行了 Stage 1；即使不计该阶段，费用仍为 $7.0–19.3，耗时为 12–43 分钟。因此，实际运行费用可能达到中位数的数倍。使用 Claude Code 默认模型时，费用为 $11–30，耗时为 19–47 分钟。Sonnet 根据一项基准测试选定：测试包含 3 个 PR 和 6 个预置缺陷，缺陷标签由 Claude 而非人工标注。每个模型各运行一次时，均发现全部 6 个缺陷，单个 PR 的费用约为 $2 对 $15.5。后续 Sonnet 运行发现了 5–6 个缺陷。该样本不足以证明两种模型的评审质量相同。运行此工具需要单独的 GitHub 机器人账号和一台持续运行的机器（参见[环境要求](#环境要求)）。
 
-在 PR 上把机器人账号设为评审人，其余流程无人值守地完成。评审像人类评审一样发布：一条总结，加上挂在代码行上的行内评论。
+在 PR 上将机器人账号设为评审人后，其余流程会自动运行。机器人会像人工评审者一样发布一条总结，并在相关代码行添加行内评论。
 
 ## 工作方式
 
 | 阶段 | 做什么 |
 |---|---|
-| Stage 1 · review | 四名评审员分担评审维度，互不知晓对方结果地评审。质询者对照代码复查 `critical`(致命)/`major`(重大) 意见（10 条以内全部；超过时全部 `critical`，不足 3 条用 `major` 补足），三名核验者重读评审。属于某种模式的缺陷会在一条意见中列出 diff 内的所有位置；并非本 PR 引入的缺陷标为 pre-existing，不阻止合并。总结以 blocking 意见的数量开头。最多 `limits.stage1.max_rounds` 轮（模板为 3，没有该键时为 5）。这个上限由会话遵守，链路只强制 `limits` 的时间和费用 |
-| 作者 | 独立的会话(`/pr-quorum:author`)修改代码，用你的 gh 账号推送到 PR 分支。从不强制推送、合并或批准 |
-| Stage 2 · followup | 在每个讨论串中回复 `addressed`(已落实)、`partial`(部分)、`not-addressed`(未落实) 或 `regressed`(倒退，修复引入了新缺陷) |
-| Stage 3 · measured | 在修复后的提交上重新运行构建和测试，查找评审遗漏的缺陷(`P`) |
+| Stage 1 · review | 四名评审员分别负责不同的评审维度，并在互不知晓彼此结果的情况下完成评审。质询者对照代码复核 `critical`(严重)/`major`(重大) 意见：不超过 10 条时全部复核；超过 10 条时复核全部 `critical`，并补足至最多 3 条 `major`。三名核验者随后重新检查评审。对于重复出现的缺陷，一条意见会列出 diff 中的所有位置。PR 未引入的缺陷标记为 `pre-existing`，不会阻止合并。总结首先列出 blocking 意见数量。最多运行 `limits.stage1.max_rounds` 轮(模板设为 3，未设置该键时为 5)。此上限由会话遵守，链路只强制执行 `limits` 中的时间和费用上限。 |
+| 作者 | 独立会话(`/pr-quorum:author`)负责修改代码，并使用你的 gh 账号推送到 PR 分支。该会话不会强制推送、合并或批准 PR。 |
+| Stage 2 · follow-up | 在每个讨论串中使用 `addressed`(已落实)、`partial`(部分落实)、`not-addressed`(未落实) 或 `regressed`(修复引入新缺陷) 作出回复。 |
+| Stage 3 · measured | 在修复后的提交上重新运行构建和测试，并查找评审遗漏的缺陷(`P`)。 |
 
 <details>
 <summary>Stage 1 · review(评审员 → 质询者 → 核验者)</summary>
@@ -74,9 +74,9 @@ flowchart TD
   D --> P(["在每个讨论串<br/>回复一次"])
 ```
 
-Stage 2 在作者修复 Stage 1 的评论后运行(若这次修复没有推送任何内容，链路改为记录一次空的 pass)；Stage 3 之后作者第二次修复若有推送，会再运行一次。
+作者修复 Stage 1 评论后运行 Stage 2。如果本次修复没有推送任何内容，链路会改为记录一次空 pass。Stage 3 之后，如果作者的第二轮修改产生了推送，Stage 2 会再次运行。
 
-只要还留有 `regressed` 判定，或有 blocking 评论的最新判定不是 `addressed`，合并关卡就会阻断。视角见 [`rules/01-stages.md`](rules/01-stages.md) §2-1。
+只要仍有 `regressed` 判定，或任一 blocking 评论的最新判定不是 `addressed`，合并关卡就会阻止合并。评审视角见 [`rules/01-stages.md`](rules/01-stages.md) §2-1。
 
 </details>
 
@@ -126,7 +126,7 @@ flowchart TD
 
 </details>
 
-风险关卡不评判代码质量，只看改了哪些文件、改了多少。涉及认证、密钥、CI、构建脚本或 harness 自身的 PR 分数更高，不会被自动合并；改动 `repos.<name>.always_human` 中所列路径的 PR 也一样。规则见 [`rules/03-risk.md`](rules/03-risk.md)。
+风险关卡根据变更文件及变更规模评分，不评判代码质量。修改认证、密钥、CI、构建脚本或 harness 本身的 PR 会获得较高分数，不会自动合并。修改 `repos.<name>.always_human` 中指定路径的 PR 也按此规则处理。详情见 [`rules/03-risk.md`](rules/03-risk.md)。
 
 ## 设计取舍
 
@@ -393,11 +393,15 @@ flowchart LR
   A1 -- "推送、回复" --> AS["author-push.sh<br/>author-reply.sh<br/>你的 gh 账号<br/>禁止强制推送"]
 ```
 
-构建和测试会运行 PR 控制的代码，所以它们以清空的环境在操作系统沙箱(macOS 用 `sandbox-exec`，Linux 用 `bwrap`)中运行：构建无法读取凭据文件，也无法写入 worktree、临时目录和它自己的缓存根目录之外的位置。仍然开放的部分见 [`docs/harness.md`](docs/harness.md#3-1-build-sandbox) §3-1。
+构建和测试会执行 PR 控制的代码，因此会在环境变量已清空的操作系统沙箱中运行(macOS 使用 `sandbox-exec`，Linux 使用 `bwrap`)。构建进程无法读取凭据文件，也不能写入 worktree、临时目录及其缓存根目录以外的位置。沙箱仍存在的限制见 [`docs/harness.md`](docs/harness.md#3-1-build-sandbox) §3-1。
 
-图中未画出：合并关卡不只听作者说已修复，而是在 Stage 2 判定为 `addressed` 之前阻断每条 blocking 评论；仓库有 CI 时还会读取 head 的 CI 检查；测试结果取自最近一次真正运行了测试的作者轮次；Stage 1 没有启动任何评审员时停在 `needs-human`。测试结果为 `not measured`（没有命令，或本机没有沙箱）时放行，但之前的轮次失败过则阻断；推送了却没有结果的作者轮次，或不是 `pass`、`fail`、`skip`、`not measured` 的值，也会阻断。作者会话报告的测试结果，以及 Stage 1 会话对摘要正文中哪些问题属于 blocking 的记录，仍然照单全收。Stage 3 为每个缺陷记录来源分类和等级（`pr-quorum.sh origins`）；之后的 Stage 2 未判定为 `addressed` 的 `critical`、`major` 级 `Q` 或 `N`，或没有来源记录的 Stage 3 回复，会停在 `needs-human`。在 Stage 1 评审的提交与 head 之间删除测试文件、加上 skip 标记或减少测试文件中的 assert 行，也会停在那里——按 diff 计数，所以只改期望值的情况抓不到。
+图中未展示以下关卡行为。合并关卡不会仅凭作者的说明认定问题已修复；每条 blocking 评论都必须等到 Stage 2 判定为 `addressed` 才能关闭。仓库配置了 CI 时，关卡还会检查 head 上的 CI 状态。测试结果取自最近一次实际运行测试的作者轮次。如果 Stage 1 未能启动任何评审员，链路会停在 `needs-human`。
 
-数据去向：代码和 PR 文本经 Claude Code 发往 Anthropic。会话还会接入 [`mcp.json`](mcp.json) 中的第三方文档服务器 [context7](https://context7.com)；其查询不经过令牌扫描，可用 `"mcp": false` 关闭。每个链路会话都能读取 `config.json` 中登记的所有仓库及其 worktree，而不只是该 PR 的仓库，可用 `repos.<name>.peers` 缩小范围。
+测试结果为 `not measured`(未配置命令或当前主机没有可用沙箱)时可以通过；但此前轮次的测试失败仍会导致阻断。作者轮次已推送但未提供测试结果，或结果不属于 `pass`、`fail`、`skip`、`not measured`，同样会导致阻断。系统仍会信任作者会话报告的测试结果，以及 Stage 1 会话对总结正文中 blocking 问题的记录。
+
+Stage 3 会记录每个缺陷的来源和等级(`pr-quorum.sh origins`)。如果后续 Stage 2 未将 `critical` 或 `major` 等级的 `Q`、`N` 判定为 `addressed`，或 Stage 3 回复缺少来源记录，链路会停在 `needs-human`。此外，如果 Stage 1 评审的提交与当前 head 之间删除了测试文件、添加了 skip 标记，或减少了测试文件中的 assert 行，也会阻断流程。该检查基于 diff，因此无法识别仅修改断言期望值的情况。
+
+数据处理：代码和 PR 文本会通过 Claude Code 发送至 Anthropic。会话还会连接 [`mcp.json`](mcp.json) 中配置的第三方文档服务器 [context7](https://context7.com)。context7 查询不经过令牌扫描；可将配置设为 `"mcp": false` 以关闭该连接。每个链路会话都能读取 `config.json` 中登记的所有仓库及其 worktree，而不只限于当前 PR。设置 `repos.<name>.peers` 可以缩小可访问范围。
 
 其他防护：
 
@@ -409,7 +413,7 @@ flowchart LR
 
 ## 参与贡献
 
-欢迎提交 issue 和 PR。请参阅 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+欢迎提交 issue 和 PR。贡献流程请参阅 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
 ## 许可证
 
