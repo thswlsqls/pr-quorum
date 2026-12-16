@@ -2,7 +2,7 @@
   <a href="./README.md">English</a> | <strong>한국어</strong> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-> 이 문서는 [영어판](./README.md)을 옮긴 것이다. 내용이 다르면 영어판이 맞다. 기준: `README.md` @ `4b46b0e`
+> 이 문서는 [영어판](./README.md)을 번역한 문서입니다. 내용이 다를 경우 영어판을 기준으로 합니다. 기준: `README.md` @ `aaac6fa`
 
 <p align="center">
   <picture>
@@ -16,13 +16,13 @@
   <img src="assets/inline-comment-ko.png" alt="PR #68 의 인라인 코멘트와 후속 판정" width="49%">
 </p>
 
-위 화면은 실제 PR #68 에 봇이 남긴 리뷰다. 리뷰 글은 PR 의 언어를 따른다. Stage 1 은 suggestion 1건·nitpick 1건·잘한 점 1건을 남겼다. Stage 2 는 두 건 모두 `addressed` 로 판정했고, Stage 3 은 놓친 결함을 찾지 못했다. 리스크 점수 0점(`low`)으로 체인이 머지했다.
+위 이미지는 실제 PR #68 에 봇이 게시한 리뷰입니다. 리뷰는 PR 에 사용된 언어를 따릅니다. Stage 1 에서는 suggestion 1건, nitpick 1건, 잘한 점 1건을 남겼습니다. Stage 2 에서는 두 지적을 모두 `addressed` 로 판정했고, Stage 3 에서는 누락된 결함을 찾지 못했습니다. 리스크 점수는 0점(`low`)이었으며, 체인은 PR 을 머지했습니다.
 
-GitHub PR 리뷰를 여러 Claude 세션에 나눠 맡기는 Claude Code 플러그인이다. 저자 세션이 리뷰를 반영하면 반영 여부를 확인하고 빌드·테스트를 다시 돌린 뒤, 리스크 점수로 머지 여부를 정한다.
+pr-quorum 은 여러 Claude 세션을 활용해 GitHub PR 을 리뷰하는 Claude Code 플러그인입니다. 저자 세션이 리뷰 내용을 반영하면 별도 단계에서 수정 사항을 확인하고 빌드와 테스트를 다시 실행합니다. 이후 리스크 점수를 바탕으로 머지 여부를 결정합니다.
 
-세션은 기본으로 Sonnet 으로 돈다. 백엔드 저장소 하나에서 리뷰부터 머지 게이트까지 끝까지 돈 체인 14건(2026-10-25~27, 0.10~0.15)은 Claude 사용료 $1.4~4.4(중앙값 $2.7), 4~12분(중앙값 8분)이 들었다. 2026-10-28 의 7건은 Stage 1 이 체인 밖에서 돌았는데, 그걸 빼고도 $7.0~19.3, 12~43분이었다. 실제 체인은 중앙값의 몇 배가 들 수 있다. Claude Code 기본 모델로는 $11~30, 19~47분이었다. Sonnet 은 심어 둔 결함 6개짜리 PR 3건 벤치마크로 골랐고, 라벨은 사람이 아니라 Claude 가 매겼다. 한 번씩 돌렸을 때 둘 다 6개를 모두 찾았고(PR 당 약 $2 대 $15.5), 그 뒤 Sonnet 실행은 5~6개를 찾았다. 둘의 품질이 같다고 말할 표본은 아니다. 봇용 GitHub 계정이 하나 더 필요하고, 상시 켜 둔 머신이 있어야 한다(Requirements).
+세션은 기본적으로 Sonnet 을 사용합니다. 한 백엔드 저장소에서 리뷰부터 머지 게이트까지 완료한 체인 14건(2026-10-25~27, 버전 0.10~0.15)은 Claude 사용료로 $1.4~4.4(중앙값 $2.7)가 들었고, 4~12분(중앙값 8분)이 걸렸습니다. 2026-10-28 에 실행한 추가 7건은 Stage 1 을 체인 외부에서 수행했으며, 이를 제외해도 비용은 $7.0~19.3, 소요 시간은 12~43분이었습니다. 실제 실행 비용은 중앙값의 몇 배에 이를 수 있습니다. Claude Code 기본 모델을 사용하면 비용은 $11~30, 소요 시간은 19~47분이었습니다. Sonnet 은 결함 6개를 심은 PR 3건으로 진행한 벤치마크를 기준으로 선택했습니다. 결함 라벨은 사람이 아닌 Claude 가 지정했습니다. 모델별 1회 실행에서는 두 모델 모두 결함 6개를 모두 찾았고, PR 당 비용은 약 $2 대 $15.5였습니다. 이후 Sonnet 실행에서는 5~6개를 찾았습니다. 이 표본만으로 두 모델의 리뷰 품질이 같다고 결론 내릴 수는 없습니다. 봇 전용 GitHub 계정과 상시 실행할 머신이 필요합니다([요구사항](#요구사항) 참고).
 
-PR 에 봇 계정을 리뷰어로 지정하면 나머지는 사람 없이 돈다. 리뷰는 사람 리뷰어처럼 요약 한 건과 코드 줄에 붙는 인라인 코멘트로 올라간다.
+PR 의 리뷰어로 봇 계정을 지정하면 이후 절차가 자동으로 진행됩니다. 봇은 사람 리뷰어와 마찬가지로 요약 1건과 코드 행에 연결된 인라인 코멘트를 게시합니다.
 
 ## 동작 방식
 
@@ -393,11 +393,15 @@ flowchart LR
   A1 -- "push, 답글" --> AS["author-push.sh<br/>author-reply.sh<br/>사용자 gh 계정<br/>force push 안 함"]
 ```
 
-빌드와 테스트는 PR 이 정한 코드를 실행하므로, 비운 환경으로 OS 샌드박스(macOS 는 `sandbox-exec`, Linux 는 `bwrap`) 안에서 돈다. 빌드는 자격 증명 파일을 읽지 못하고, worktree·임시 폴더·자기 캐시 루트 밖에는 쓰지 못한다. 그래도 열려 있는 것은 [`docs/harness.md`](docs/harness.md#3-1-build-sandbox) §3-1 에 있다.
+빌드와 테스트는 PR 이 제어하는 코드를 실행하므로 환경 변수를 비운 OS 샌드박스에서 실행합니다(macOS 는 `sandbox-exec`, Linux 는 `bwrap`). 빌드 프로세스는 자격 증명 파일을 읽을 수 없으며 worktree, 임시 폴더, 자체 캐시 루트 외부에 쓸 수 없습니다. 샌드박스의 나머지 제한 사항은 [`docs/harness.md`](docs/harness.md#3-1-build-sandbox) §3-1 을 참고하십시오.
 
-그림에 없는 것: 머지 게이트는 저자가 고쳤다는 말만 믿지 않고, Stage 2 가 `addressed` 로 판정할 때까지 blocking 코멘트마다 머지를 막는다. 저장소에 CI 가 있으면 head 의 CI 체크도 읽는다. 테스트 결과는 테스트를 실제로 돌린 가장 최근 저자 패스에서 읽고, Stage 1 이 심사위원을 하나도 띄우지 않았으면 `needs-human` 에서 멈춘다. 테스트 결과가 `not measured`(명령이 없거나 이 호스트에 샌드박스가 없음)면 통과시키되, 앞 패스가 실패했으면 막는다. push 한 저자 패스에 결과가 없거나, `pass`·`fail`·`skip`·`not measured` 가 아닌 값이면 막는다. 저자 세션이 보고한 테스트 결과와, 요약 본문의 지적 중 무엇이 blocking 인지에 대한 Stage 1 세션의 기록은 여전히 그대로 믿는다. Stage 3 은 결함마다 출처 분류와 등급을 기록한다(`pr-quorum.sh origins`). 이후 Stage 2 가 `addressed` 로 판정하지 않은 `critical`·`major` `Q`·`N` 이 있거나, 출처 기록이 없는 Stage 3 답글이 있으면 `needs-human` 에서 멈춘다. Stage 1 이 리뷰한 커밋에서 head 사이에 테스트 파일이 지워졌거나, skip 표시가 붙었거나, 테스트 파일의 assert 줄이 줄었을 때도 멈춘다. diff 로 세므로 기대값만 바꾼 경우는 잡지 못한다.
+그림에는 다음 게이트 동작이 표시되어 있지 않습니다. 머지 게이트는 저자의 자체 보고를 근거로 수정 완료를 판단하지 않으며, Stage 2 가 `addressed` 로 판정할 때까지 각 blocking 코멘트를 열어 둡니다. 저장소에 CI 가 있으면 head 의 CI 체크를 확인하고, 테스트 결과는 테스트를 실제로 실행한 가장 최근 저자 패스에서 가져옵니다. Stage 1 에서 심사위원을 하나도 실행하지 못한 경우 체인은 `needs-human` 에서 멈춥니다.
 
-데이터가 가는 곳: 코드와 PR 텍스트는 Claude Code 를 거쳐 Anthropic 으로 간다. 세션에는 [`mcp.json`](mcp.json) 의 [context7](https://context7.com) 문서 서버(제3자)도 붙는다. 그 질의는 토큰 검사를 거치지 않으며, `"mcp": false` 로 끈다. 체인 세션은 PR 저장소만이 아니라 `config.json` 에 등록된 모든 저장소와 그 worktree 를 읽을 수 있다. `repos.<name>.peers` 로 그 목록을 좁힐 수 있다.
+테스트 결과가 `not measured`(명령이 없거나 이 호스트에 샌드박스가 없음)이면 통과하지만, 이전 패스에서 테스트가 실패한 경우에는 차단됩니다. push 를 수행한 저자 패스에 결과가 없거나 허용된 값(`pass`, `fail`, `skip`, `not measured`)이 아니어도 차단됩니다. 다만 저자 세션이 보고한 테스트 결과와 Stage 1 세션이 요약 본문에서 blocking 으로 분류한 항목은 신뢰합니다.
+
+Stage 3 은 각 결함의 출처와 등급을 기록합니다(`pr-quorum.sh origins`). Stage 2 가 `addressed` 로 판정하지 않은 `critical`·`major` 등급의 `Q` 또는 `N` 결함이 있거나, Stage 3 답글에 출처 기록이 없으면 `needs-human` 에서 멈춥니다. Stage 1 이 리뷰한 커밋과 head 사이에서 테스트 파일 삭제, skip 표시 추가, 테스트 파일의 assert 행 감소가 발견된 경우에도 차단됩니다. 이 검사는 diff 를 기준으로 하므로 기대값만 변경한 경우는 감지하지 못합니다.
+
+데이터 처리: 코드와 PR 텍스트는 Claude Code 를 통해 Anthropic 으로 전송됩니다. 세션에는 [`mcp.json`](mcp.json)에 설정된 제3자 문서 서버 [context7](https://context7.com)도 연결됩니다. context7 질의는 토큰 검사를 거치지 않으며, 설정에서 `"mcp": false` 로 지정해 연결을 끌 수 있습니다. 체인 세션은 PR 저장소뿐 아니라 `config.json` 에 등록된 모든 저장소와 worktree 를 읽을 수 있습니다. `repos.<name>.peers` 를 설정하면 접근 범위를 제한할 수 있습니다.
 
 그 밖의 안전장치:
 
@@ -409,7 +413,7 @@ flowchart LR
 
 ## 기여
 
-issue 와 PR 을 환영한다. [`CONTRIBUTING.md`](CONTRIBUTING.md) 를 참고한다.
+기여를 위한 issue 와 PR 을 환영합니다. 자세한 내용은 [`CONTRIBUTING.md`](CONTRIBUTING.md)를 참고하십시오.
 
 ## 라이선스
 
