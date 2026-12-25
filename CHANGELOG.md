@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0
+
+New optional `config.json` key: `repos.<name>.cleanup_local`. Without it nothing changes.
+
+- With `cleanup_local: true`, the watcher's cleanup also removes the repository's other worktrees under `<name>-worktrees` and its local branches once their PR is merged. Before, only `pr-quorum-*` and `pr-author-*` worktrees went, and 19 worktrees of merged PRs had piled up in one repository. A branch goes only when the merged PR's head contains all its commits, so squash merges work and a commit made after the merge keeps it. Closed PRs, a failed lookup, a running chain, and a branch name with an open PR keep everything.
+- A worktree with uncommitted changes is kept, with one exception: when its files and index equal an older commit of its own branch and it has no untracked file. The author step moves a branch another worktree has checked out, which left 5 of those 19 looking edited.
+
 ## 0.22.0
 
 No new `config.json` keys. From the first `dream.sh` run with the `move to harness code` kind (2026-11-16, 20 spec-owner runs).

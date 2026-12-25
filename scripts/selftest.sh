@@ -155,6 +155,12 @@ case "$1" in
   search) cat "$S/search" 2>/dev/null || echo '[]'; exit 0 ;;    # watch.sh --once: no review requests unless $S/search holds some
   repo) [ -e "$S/push" ] && { echo main; exit 0; }; exit 1 ;;
   pr)
+    # watch.sh cleanup_local (L1–L6): the PRs of one head branch, from $S/heads.json; fail-heads fails the lookup
+    if [ "$2" = list ] && [[ " $* " == *" --head "* ]]; then
+      [ ! -e "$S/fail-heads" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+      while [ "$1" != --head ]; do shift; done
+      jq --arg h "$2" '[.[] | select(.headRefName == $h)]' "$S/heads.json"; exit 0
+    fi
     # risk-audit.sh (A1): the merged PR list is $S/merged.json
     [ "$2" != list ] || { cat "$S/merged.json" 2>/dev/null || echo '[]'; exit 0; }
     # author-push.sh test (H2): a same-repository PR on branch pr whose head on GitHub is the SHA in $S/push
@@ -1183,6 +1189,73 @@ check "gc G1 merged and closed removed, open and unknown kept" g1_closed_removed
 check "gc G2 uncommitted changes keep the worktree"            g2_dirty_kept
 check "gc G3 running chain keeps the worktree"                 g3_chain_running_kept
 check "gc G4 fresh .gc-stamp skips cleanup"                    g4_stamp_skips
+
+# L1–L6 — repos.<name>.cleanup_local: worktrees and local branches of merged PRs, on a temp repository (no remote).
+# Worktrees: fix-done (merged), fix-stale (merged, index and files still at the branch's first commit), fix-dirty (merged, a real edit), fix-open (OPEN PR).
+# Branches with no worktree: fix/gone (merged), fix/ahead (merged, one local commit more), fix/closed (CLOSED PR), fix/nopr (no PR)
+stub_local() {
+  local r="$STUB/repo/demo" b n=10 rows="" first
+  stub_home; rm -rf "$STUB/repo"; mkdir -p "$r"
+  jq '.repos.demo.cleanup_local = true' "$STUB/home/.pr-quorum/config.json" > "$STUB/t" && mv "$STUB/t" "$STUB/home/.pr-quorum/config.json"
+  git -C "$r" init -q && git -C "$r" symbolic-ref HEAD refs/heads/main && git -C "$r" config user.name t && git -C "$r" config user.email t@t \
+    && echo 0 > "$r/a" && git -C "$r" add a && git -C "$r" commit -qm init || return 1
+  for b in done stale dirty open gone ahead closed nopr; do
+    git -C "$r" checkout -q -b "fix/$b" main && echo "$b" > "$r/a" && git -C "$r" commit -qam one && echo "$b 2" > "$r/a" && git -C "$r" commit -qam two || return 1
+    n=$((n+1))
+    case "$b" in nopr) continue ;; open) s=OPEN ;; closed) s=CLOSED ;; *) s=MERGED ;; esac
+    rows="$rows{\"number\":$n,\"state\":\"$s\",\"headRefName\":\"fix/$b\",\"headRefOid\":\"$(git -C "$r" rev-parse HEAD)\",\"isCrossRepository\":false}"
+  done
+  # main as a merged PR's head must still never be deleted, even while the clone is on another branch
+  rows="$rows{\"number\":9,\"state\":\"MERGED\",\"headRefName\":\"main\",\"headRefOid\":\"$(git -C "$r" rev-parse main)\",\"isCrossRepository\":false}"
+  jq -s . <<<"$rows" > "$STUB/state/heads.json"
+  git -C "$r" checkout -q fix/ahead && git -C "$r" commit -q --allow-empty -m local && git -C "$r" checkout -q --detach main || return 1
+  for b in done stale dirty open; do git -C "$r" worktree add -q "$STUB/repo/demo-worktrees/fix-$b" "fix/$b" || return 1; done
+  first="$(git -C "$r" rev-parse fix/stale~1)"
+  git -C "$STUB/repo/demo-worktrees/fix-stale" read-tree -u --reset "$first" || return 1
+  echo edit > "$STUB/repo/demo-worktrees/fix-dirty/a"
+  mkdir "$STUB/repo/demo-worktrees/_backup"
+}
+stub_branches() { git -C "$STUB/repo/demo" for-each-ref --format='%(refname:short)' refs/heads | paste -sd ' ' -; }
+L_ALL="fix/ahead fix/closed fix/dirty fix/done fix/gone fix/nopr fix/open fix/stale main"
+local_gc() {  # local_gc <worktrees left> <branches left> — runs the cleanup, then compares
+  LOCAL_OUT="$(stub_run "$HARNESS_DIR/scripts/watch.sh" --gc-only 2>&1)" || { echo "$LOCAL_OUT"; return 1; }
+  [ "$(stub_wts)" = "$1" ] && [ "$(stub_branches)" = "$2" ] \
+    || { echo "worktrees: $(stub_wts) (want $1)"; echo "branches: $(stub_branches) (want $2)"; echo "$LOCAL_OUT"; return 1; }
+}
+l1_merged_removed() {
+  stub_local || return 1
+  local_gc "_backup fix-dirty fix-open" "fix/ahead fix/closed fix/dirty fix/nopr fix/open main" || return 1
+  grep -q 'removed — demo fix-done (MERGED PR #11)' <<<"$LOCAL_OUT" && grep -q 'branch deleted — demo fix/gone (MERGED PR #15)' <<<"$LOCAL_OUT" \
+    && grep -q 'kept — demo fix-dirty' <<<"$LOCAL_OUT" || { echo "log lines missing: $LOCAL_OUT"; return 1; }
+}
+l2_off_by_default() {
+  stub_local || return 1
+  jq 'del(.repos.demo.cleanup_local)' "$STUB/home/.pr-quorum/config.json" > "$STUB/t" && mv "$STUB/t" "$STUB/home/.pr-quorum/config.json"
+  local_gc "_backup fix-dirty fix-done fix-open fix-stale" "$L_ALL"
+}
+l3_lookup_failed_kept() { stub_local || return 1; touch "$STUB/state/fail-heads"; local_gc "_backup fix-dirty fix-done fix-open fix-stale" "$L_ALL"; }
+l4_chain_running_kept() {
+  stub_local || return 1
+  mkdir -p "$STUB/home/.pr-quorum/runs/demo-pr11/.chain.lock"; echo $$ > "$STUB/home/.pr-quorum/runs/demo-pr11/.chain.lock/pid"
+  local_gc "_backup fix-dirty fix-done fix-open" "fix/ahead fix/closed fix/dirty fix/done fix/nopr fix/open main"
+}
+l5_reopened_name_kept() {  # the branch name has a merged PR and a new open one
+  stub_local || return 1
+  jq '. + [.[] | select(.headRefName == "fix/done" or .headRefName == "fix/gone") | .number += 100 | .state = "OPEN"]' "$STUB/state/heads.json" > "$STUB/t" \
+    && mv "$STUB/t" "$STUB/state/heads.json"
+  local_gc "_backup fix-dirty fix-done fix-open" "fix/ahead fix/closed fix/dirty fix/done fix/gone fix/nopr fix/open main"
+}
+l6_untracked_kept() {  # an old index is not enough — a file git has never seen keeps the worktree
+  stub_local || return 1
+  touch "$STUB/repo/demo-worktrees/fix-stale/new.txt"
+  local_gc "_backup fix-dirty fix-open fix-stale" "fix/ahead fix/closed fix/dirty fix/nopr fix/open fix/stale main"
+}
+check "gc L1 cleanup_local removes merged worktrees and branches only" l1_merged_removed
+check "gc L2 without cleanup_local nothing local is removed"           l2_off_by_default
+check "gc L3 failed PR lookup keeps everything"                        l3_lookup_failed_kept
+check "gc L4 running chain keeps the worktree and branch"              l4_chain_running_kept
+check "gc L5 an open PR on the same branch name keeps it"              l5_reopened_name_kept
+check "gc L6 an untracked file keeps a stale worktree"                 l6_untracked_kept
 
 # W1–W4 — watch.sh --once on a chain that stopped after Stage 1 (stub_chain_home records, .gc-stamp so cleanup is skipped).
 # A dead pid in .chain.lock with an in-progress chain.state is marked blocked with one notice, and is never resumed
