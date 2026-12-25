@@ -62,6 +62,9 @@ trap 'rm -f "$SEARCH_ERR" ${GC_CACHE:+"$GC_CACHE"}' EXIT
 
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
+# Hooks under a relative core.hooksPath (husky) live in the worktree, which PRs write — no git call below runs them (harness.md §3-1)
+git() { command git -c core.hooksPath=/dev/null "$@"; }
+
 known_profile() { [ -n "$(cfg --arg r "$1" '.repos[$r].profile // empty')" ]; }
 
 # Distinct owners of the repositories in config.json — the search runs once per owner
@@ -141,11 +144,63 @@ mark_dead_chains() {
   done
 }
 
+# merged_pr <slug> <path> <branch> — prints the number of the merged PR whose head contains every commit of the local branch.
+# Fails when there is none, an open PR uses the same branch name, or the lookup fails. Comparing with the PR's head commit rather than
+# with main also covers squash and rebase merges, and a commit made after the merge keeps the branch
+merged_pr() {
+  local rows n oid
+  rows="$(gh pr list --repo "$1" --head "$3" --state all --limit 100 --json number,state,headRefOid,isCrossRepository 2>/dev/null)" || return 1
+  jq -e 'any(.[]; .state == "OPEN") | not' <<<"$rows" >/dev/null || return 1
+  while read -r n oid; do
+    git -C "$2" merge-base --is-ancestor "refs/heads/$3" "$oid" 2>/dev/null && { echo "$n"; return 0; }
+  done < <(jq -r '.[] | select(.state == "MERGED" and (.isCrossRepository | not)) | "\(.number) \(.headRefOid)"' <<<"$rows")
+  return 1
+}
+
+# stale_checkout <worktree> — true when its only changes are an older commit of its own branch: no untracked file, files equal to the index,
+# and the index equal to a commit in the branch's history. The author step moves a branch another worktree has checked out
+# (checkout --ignore-other-worktrees), which leaves that worktree looking edited. Nothing in it is uncommitted work
+stale_checkout() {
+  local tree
+  [ -z "$(git -C "$1" ls-files --others --exclude-standard)" ] && git -C "$1" diff --quiet || return 1
+  tree="$(git -C "$1" write-tree 2>/dev/null)" || return 1
+  grep -qx "$tree" <<<"$(git -C "$1" log --format=%T HEAD)"
+}
+
+# gc_local <repo> <slug> <path> — for a repository with repos.<repo>.cleanup_local true, removes the other worktrees under <repo>-worktrees whose
+# branch's PR is merged, then the local branches of merged PRs that no worktree has checked out. Closed PRs, main, master, and the
+# remote's default branch are left alone. --force is used only for a stale_checkout
+gc_local() {
+  local repo="$1" slug="$2" path="$3" wt b n base
+  [ "$(cfg --arg r "$repo" '.repos[$r].cleanup_local == true')" = true ] || return 0
+  base="$(git -C "$path" symbolic-ref -q --short refs/remotes/origin/HEAD || true)"; base="${base#origin/}"
+  for wt in "$(dirname "$path")/$repo-worktrees"/*; do
+    [ -e "$wt/.git" ] || continue
+    case "$(basename "$wt")" in pr-quorum-*|pr-author-*) continue ;; esac   # gc_worktrees decides those by PR number
+    b="$(git -C "$wt" symbolic-ref -q --short HEAD)" || continue
+    case "$b" in main|master|"$base") continue ;; esac
+    n="$(merged_pr "$slug" "$path" "$b")" || continue
+    chain_running "$repo" "$n" && { log "worktree kept — $repo $(basename "$wt") (chain running)"; continue; }
+    if git -C "$path" worktree remove "$wt" 2>/dev/null || { stale_checkout "$wt" && git -C "$path" worktree remove --force "$wt"; }; then
+      log "worktree removed — $repo $(basename "$wt") (MERGED PR #$n)"
+    else
+      log "worktree kept — $repo $(basename "$wt") (uncommitted changes or locked, MERGED PR #$n)"
+    fi
+  done
+  for b in $(git -C "$path" for-each-ref --format='%(if)%(worktreepath)%(then)%(else)%(refname:short)%(end)' refs/heads); do
+    case "$b" in main|master|"$base") continue ;; esac
+    n="$(merged_pr "$slug" "$path" "$b")" || continue
+    chain_running "$repo" "$n" && continue
+    if git -C "$path" branch -q -D "$b"; then log "branch deleted — $repo $b (MERGED PR #$n)"
+    else log "branch deletion failed — $repo $b"; fi
+  done
+}
+
 # Removes the review and author worktrees (pr-quorum-<N>[-<sha7>] · pr-author-<N>) of merged or closed PRs.
 # Session permissions only include worktree add, and the chain cannot see merges done by a person, so the poller does it.
 # Each worktree's PR state is asked directly, so old PRs are never missed; only a confirmed MERGED or CLOSED removes it, and a failed
 # lookup keeps it. A PR whose chain is running is skipped. Runs at most every 30 minutes ($PR_QUORUM_HOME/.gc-stamp).
-# No --force — if there are uncommitted changes, git refuses and only a log line is left. Branches are not touched
+# No --force — if there are uncommitted changes, git refuses and only a log line is left. Branches are touched only by gc_local
 gc_worktrees() {
   local repo slug path dir wt name n st
   [ -z "$(find "$PR_QUORUM_HOME/.gc-stamp" -mmin -30 2>/dev/null)" ] || return 0
@@ -157,7 +212,6 @@ gc_worktrees() {
   for repo in $(cfg '.repos | keys[]'); do
     path="$(cfg --arg r "$repo" '.repos[$r].path')"
     dir="$(dirname "$path")/$repo-worktrees"
-    [ -d "$dir" ] || continue
     slug="$(repo_slug "$repo")" || continue
     for wt in "$dir"/pr-quorum-* "$dir"/pr-author-*; do
       [ -d "$wt" ] || continue
@@ -172,7 +226,8 @@ gc_worktrees() {
         log "worktree removal failed — $repo $name"
       fi
     done
-    git -C "$path" worktree prune
+    [ ! -d "$dir" ] || git -C "$path" worktree prune
+    gc_local "$repo" "$slug" "$path"
   done
 }
 

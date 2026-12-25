@@ -194,7 +194,7 @@ Nothing to install. The chain loads the skills (`/pr-quorum:review`, `/pr-quorum
 
 ### 5-4. Running the watcher continuously (optional)
 
-Put the following in `~/Library/LaunchAgents/io.github.thswlsqls.pr-quorum.plist` and run `launchctl load` (a minimal example; the plist in use wraps it in `/usr/bin/caffeinate -i` and logs to `~/Library/Logs/pr-quorum-watch.log`). For debugging, `scripts/watch.sh --once`. Worktree cleanup asks each worktree's PR state and runs at most every 30 minutes (`~/.pr-quorum/.gc-stamp`); `scripts/watch.sh --gc-only` runs it now.
+Put the following in `~/Library/LaunchAgents/io.github.thswlsqls.pr-quorum.plist` and run `launchctl load` (a minimal example; the plist in use wraps it in `/usr/bin/caffeinate -i` and logs to `~/Library/Logs/pr-quorum-watch.log`). For debugging, `scripts/watch.sh --once`. Worktree cleanup asks each worktree's PR state and runs at most every 30 minutes (`~/.pr-quorum/.gc-stamp`); `scripts/watch.sh --gc-only` runs it now. With `repos.<name>.cleanup_local: true` it also removes the repository's other worktrees and local branches once their PR is merged (`gc_local`).
 
 ```xml
 <key>ProgramArguments</key>
