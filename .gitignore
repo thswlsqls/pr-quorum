@@ -1,3 +1,4 @@
-# Design docs stay local; only the operations doc is published
+# Design docs stay local; only the docs listed below are published
 docs/*
 !docs/harness.md
+!docs/criteria-sources.md
