@@ -155,7 +155,7 @@ case "$1" in
   search) cat "$S/search" 2>/dev/null || echo '[]'; exit 0 ;;    # watch.sh --once: no review requests unless $S/search holds some
   repo) [ -e "$S/push" ] && { echo main; exit 0; }; exit 1 ;;
   pr)
-    # watch.sh cleanup_local (L1–L6): the PRs of one head branch, from $S/heads.json; fail-heads fails the lookup
+    # watch.sh cleanup_local (L1–L7): the PRs of one head branch, from $S/heads.json; fail-heads fails the lookup
     if [ "$2" = list ] && [[ " $* " == *" --head "* ]]; then
       [ ! -e "$S/fail-heads" ] || { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
       while [ "$1" != --head ]; do shift; done
@@ -1190,7 +1190,7 @@ check "gc G2 uncommitted changes keep the worktree"            g2_dirty_kept
 check "gc G3 running chain keeps the worktree"                 g3_chain_running_kept
 check "gc G4 fresh .gc-stamp skips cleanup"                    g4_stamp_skips
 
-# L1–L6 — repos.<name>.cleanup_local: worktrees and local branches of merged PRs, on a temp repository (no remote).
+# L1–L7 — repos.<name>.cleanup_local: worktrees and local branches of merged PRs, on a temp repository (no remote).
 # Worktrees: fix-done (merged), fix-stale (merged, index and files still at the branch's first commit), fix-dirty (merged, a real edit), fix-open (OPEN PR).
 # Branches with no worktree: fix/gone (merged), fix/ahead (merged, one local commit more), fix/closed (CLOSED PR), fix/nopr (no PR)
 stub_local() {
@@ -1250,12 +1250,29 @@ l6_untracked_kept() {  # an old index is not enough — a file git has never see
   touch "$STUB/repo/demo-worktrees/fix-stale/new.txt"
   local_gc "_backup fix-dirty fix-open fix-stale" "fix/ahead fix/closed fix/dirty fix/nopr fix/open fix/stale main"
 }
+l7_hooks_off() {  # husky's relative core.hooksPath: hooks committed on the branches must not run in the cleanup
+  local r="$STUB/repo/demo" d h
+  stub_local || return 1
+  for d in "$r" "$STUB/repo/demo-worktrees"/fix-*; do
+    mkdir "$d/.husky"; echo '*' > "$d/.husky/.gitignore"
+    for h in post-index-change reference-transaction; do
+      printf '#!/bin/sh\necho %s >> "%s"\n' "$h" "$STUB/state/hooks-ran" > "$d/.husky/$h"; chmod +x "$d/.husky/$h"
+    done
+  done
+  git -C "$r" config core.hooksPath .husky
+  git -C "$r" branch probe && [ -s "$STUB/state/hooks-ran" ] || { echo "the test hooks do not run at all"; return 1; }
+  git -C "$r" branch -q -D probe; rm -f "$STUB/state/hooks-ran"
+  touch "$STUB/repo/demo-worktrees/fix-stale/a"   # a changed mtime makes git diff refresh the index in the worktree
+  local_gc "_backup fix-dirty fix-open" "fix/ahead fix/closed fix/dirty fix/nopr fix/open main" || return 1
+  [ ! -e "$STUB/state/hooks-ran" ] || { echo "hooks ran in the cleanup: $(sort "$STUB/state/hooks-ran" | uniq -c | paste -sd ' ' -)"; return 1; }
+}
 check "gc L1 cleanup_local removes merged worktrees and branches only" l1_merged_removed
 check "gc L2 without cleanup_local nothing local is removed"           l2_off_by_default
 check "gc L3 failed PR lookup keeps everything"                        l3_lookup_failed_kept
 check "gc L4 running chain keeps the worktree and branch"              l4_chain_running_kept
 check "gc L5 an open PR on the same branch name keeps it"              l5_reopened_name_kept
 check "gc L6 an untracked file keeps a stale worktree"                 l6_untracked_kept
+check "gc L7 the cleanup runs no repository hook"                      l7_hooks_off
 
 # W1–W4 — watch.sh --once on a chain that stopped after Stage 1 (stub_chain_home records, .gc-stamp so cleanup is skipped).
 # A dead pid in .chain.lock with an in-progress chain.state is marked blocked with one notice, and is never resumed

@@ -62,6 +62,9 @@ trap 'rm -f "$SEARCH_ERR" ${GC_CACHE:+"$GC_CACHE"}' EXIT
 
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
+# Hooks under a relative core.hooksPath (husky) live in the worktree, which PRs write — no git call below runs them (harness.md §3-1)
+git() { command git -c core.hooksPath=/dev/null "$@"; }
+
 known_profile() { [ -n "$(cfg --arg r "$1" '.repos[$r].profile // empty')" ]; }
 
 # Distinct owners of the repositories in config.json — the search runs once per owner
