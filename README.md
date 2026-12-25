@@ -18,7 +18,7 @@ Above: a review the bot left on PR #67, a real PR. The review follows the PR's l
 
 A Claude Code plugin that reviews your GitHub PRs with several Claude sessions, has an author session apply the review, checks the fixes, re-runs the build and tests, and uses a risk score to decide whether to merge.
 
-Sessions run on Sonnet by default. On one backend repository, 14 chains from review to merge gate (2026-10-25–27, 0.10–0.15) cost $1.4–4.4 in Claude usage (median $2.7) and took 4–12 minutes (median 8); 7 more on 2026-10-28, whose Stage 1 ran outside the chain, cost $7.0–19.3 and took 12–43 minutes without it, so real chains can cost several times the median; on Claude Code's default model they cost $11–30 and took 19–47 minutes. Sonnet was picked on a 3-PR benchmark with 6 planted defects, labelled by Claude, not by a person: one run each found all 6 at about $2 against $15.5 per PR, and later Sonnet runs found 5–6. That sample is too small to call the two equal in quality. It needs a second GitHub account for the bot and an always-on machine (Requirements).
+Sessions run on Sonnet by default. On the repository with the most runs, 195 chains that reached Stage 3 (2026-11-03–21, 0.16–0.22) cost a median of $7.0 in Claude usage and took a median of 20 minutes; the middle 80% cost $4.2–10.1 and took 12–33 minutes, and the most expensive cost $15.5. On another repository, a backend, 14 earlier chains (2026-10-25–27, 0.10–0.15) cost $1.4–4.4 (median $2.7) and took 4–12 minutes (median 8), but 7 more on 2026-10-28, whose Stage 1 ran outside the chain, cost $7.0–19.3 and took 12–43 minutes without it; on Claude Code's default model, chains there cost $11–30 and took 19–47 minutes. Sonnet was picked on a 3-PR benchmark with 6 planted defects, labelled by Claude, not by a person: one run each found all 6 at about $2 against $15.5 per PR, and later Sonnet runs found 5–6. That sample is too small to call the two equal in quality. It needs a second GitHub account for the bot and an always-on machine (Requirements).
 
 Request a review from your bot account on a PR and the rest runs unattended. The review is posted like a human reviewer's: one summary plus inline comments on lines of code.
 
@@ -167,7 +167,7 @@ Axis definitions are in [`examples/profiles/`](examples/profiles/).
 - [Claude Code](https://code.claude.com/docs) 2.1.257 or later, `gh` logged in with your own account, `jq`, `git` 2.31 or later
 - On Linux, `bwrap` (bubblewrap) for the build sandbox. macOS ships `sandbox-exec`
 - A separate GitHub bot account (see [Setup](#1-bot-account))
-- An always-on machine: the watcher polls from it and each chain runs there, unattended, for about 4–12 minutes on Sonnet and sometimes much longer (up to 43 minutes measured without Stage 1)
+- An always-on machine: the watcher polls from it and each chain runs there, unattended, for about 12–33 minutes on Sonnet (median 20) and occasionally over 40
 - Repositories on github.com. GitHub Enterprise Server and ghe.com are not supported
 - By default only PRs opened by the repository owner run; others are skipped. To run teammates' PRs, list them in `trust.authors` or `trust.associations`, and for an organization's repository set `repos.<name>.owner` ([Setup §3](#3-pr-quorumconfigjson)). A trusted author's PR description and diff reach sessions that push and merge under your gh account, so trust only people you would let do that
 
