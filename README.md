@@ -22,6 +22,18 @@ Sessions run on Sonnet by default. On the repository with the most runs, 195 cha
 
 Request a review from your bot account on a PR and the rest runs unattended. The review is posted like a human reviewer's: one summary plus inline comments on lines of code.
 
+## Intent and measured results
+
+AI writes code faster than people can check it. pr-quorum was built to read each PR before a person does and, once the author has responded, to check that the fixes are real.
+
+| Problem | What pr-quorum does | What the run records show |
+|---|---|---|
+| "Fixed" is only the author's word | Stage 2 compares each comment with the fix commits and sends back what is not fixed | In the repository with the most runs, Stage 2 ruled on 890 comments. 34 of them, on 30 PRs, were not `addressed` at first and became `addressed` after another fix. One was checked against the commits: the character the author reported as replaced was still in that commit and gone from the next |
+| A fix can break something else | Stage 2 looks for defects the fix introduced, and Stage 3 re-runs the build and tests | In the same repository, Stage 2 found 8 `major` defects that fixes had introduced on 8 PRs, most of them in tests. All 8 were fixed again before the merge. One was confirmed by a build: the fix broke test compilation, and the build passed after the next fix |
+| Nobody can say how a PR was verified | Each run saves its findings and verdicts | 252 runs on 3 repositories (2026-08-20 to 11-27) left a record, and the counts above come from those records |
+
+Apart from the two cases checked by commit or build, the verdicts and severities are Claude's own. The counts show unfinished fixes being caught before the merge. They do not show how many defects were missed, or that pr-quorum finds more than other review tools.
+
 ## How it works
 
 | Stage | What it does |
