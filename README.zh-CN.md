@@ -2,7 +2,7 @@
   <a href="./README.md">English</a> | <a href="./README.ko.md">한국어</a> | <strong>简体中文</strong>
 </p>
 
-> 本文译自[英文版](./README.md)。如有差异，以英文版为准。基准：`README.md` @ `5623886`
+> 本文译自[英文版](./README.md)。如有差异，以英文版为准。基准：`README.md` @ `8e6f4ac`
 
 <p align="center">
   <picture>
@@ -16,6 +16,8 @@ pr-quorum 是一款 Claude Code 插件：由多个 Claude 会话评审 GitHub PR
 ## 设计初衷与实测结果
 
 AI 写代码的速度超过了人工核验的速度。pr-quorum 先于人阅读每个 PR，并在作者落实评审意见后，核实问题是否真的修好。
+
+quorum（法定人数）是指会议作出决定所需的[最低出席人数](https://www.law.cornell.edu/wex/quorum)。用在这里，意思是单个会话的判断不足以合并一个 PR：四名评审员分别从不同维度评审，PR 还要通过两道关卡，pr-quorum 才会合并。如果首次评审没有评审员参与，pr-quorum 会把 PR 交给人处理。这里没有投票，只要还有一条指出必改缺陷的评论未关闭，就不会合并。
 
 | 要解决的问题 | pr-quorum 的做法 | 运行记录显示的结果 |
 |---|---|---|
@@ -34,13 +36,24 @@ AI 写代码的速度超过了人工核验的速度。pr-quorum 先于人阅读�
 
 **费用与时间：** 在运行次数最多的仓库中，195 条使用 Sonnet 并运行到 Stage 3 的链路，Claude 用量中位数为 $7.0（中间 80%：$4.2–10.1），耗时中位数为 20 分钟（12–33 分钟）。在另一个仓库中，21 条链路的费用为 $1.4–19.3，其中 7 条未计入 Stage 1。另外还需要一个供机器人使用的 GitHub 账号和一台常开机器。
 
+## 为什么这样设计
+
+| 设计 | 理由 | 依据与实测效果 |
+|---|---|---|
+| 四名评审员分担评审维度：设计与数据、并发与故障、接口与性能、测试与可维护性，互不知晓彼此结果 | 每名评审员要看的内容更少，一人的失误也不会影响其他人。每个适用的维度都要给出判定，漏看的维度会显露出来 | Anthropic 建议[每个考量点单独调用一次](https://www.anthropic.com/engineering/building-effective-agents)，并[为每个评估维度单设评审](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)。但 2026 年的两项研究（[代码评审](https://arxiv.org/abs/2611.23283)和[补丁检验](https://arxiv.org/abs/2511.16708)）发现，拆分角色并不比单个智能体更好。pr-quorum 尚未做过对比测量 |
+| 质询者打开代码，尝试推翻严重的意见；三名核验者再检查一遍评审 | 提出意见的会话不应自己确认自己的意见 | LLM [在没有外部反馈时难以纠正自己的推理](https://arxiv.org/abs/2310.01798)。这一步能去掉多少错误意见，尚未测量 |
+| 每条意见附依据，并标注四个等级之一（`critical`、`major`、`minor`、`nit`）。评审不打总分 | 作者能直接看出哪些必须修改，也没有分数可争 | Google 建议[标明评论的严重程度](https://google.github.io/eng-practices/review/reviewer/comments.html)。效果尚未测量 |
+| 在评审之外，由脚本而非 LLM 为 PR 的合并风险打 0–100 分，依据是改动了哪些文件、改动多少 | 同一个 diff 应当始终得到同样的分数 | LLM 的评分[每次运行都可能不同](https://arxiv.org/abs/2405.01724)。重新计算 173 条有记录的分数，结果全部相同。在 573 个已合并的 PR（含未经 pr-quorum 评审的）中，后来被查明是修复 PR 起因的，`low` 有 259 个中的 13 个（5.0%），`medium` 及以上有 314 个中的 24 个（7.6%）。差距太小，不能排除偶然，因此 `low` 并不代表安全 |
+
+评审员都是 Claude，可能漏掉同样的缺陷。各出处的引文和局限见 [`docs/criteria-sources.md`](docs/criteria-sources.md#where-the-design-choices-come-from)（英文）。
+
 ## 工作方式
 
 在 PR 上将机器人账号设为评审人，其余流程自动运行。
 
 | 阶段 | 做什么 |
 |---|---|
-| Stage 1 · review | 四名评审员各负责不同维度，互不知晓彼此结果。质询者对照代码复核 `critical`/`major` 意见，三名核验者重新检查评审。机器人发布一条总结和若干行内评论 |
+| Stage 1 · review | 四名评审员评审 PR，质询者复核 `critical`/`major` 意见，三名核验者检查依据、引文以及作者可能提出的异议。机器人发布一条总结和若干行内评论 |
 | 作者 | 独立会话修改代码，用你的 gh 账号推送到 PR 分支。不会强制推送、合并或批准 |
 | Stage 2 · followup | 在每个讨论串中回复 `addressed`(已落实)、`partial`(部分落实)、`not-addressed`(未落实) 或 `regressed`(修复引入新缺陷) |
 | Stage 3 · measured | 在修复后的提交上重新运行构建和测试，并查找评审遗漏的缺陷 |
@@ -58,7 +71,7 @@ flowchart TD
   RG -- "medium 及以上" --> H["needs-human<br/>由人评审<br/>并合并"]
 ```
 
-风险关卡只看改动了哪些文件、改动多少，不评价代码质量。涉及身份验证、密钥、CI、构建脚本、工具自身，或 `repos.<name>.always_human` 所列路径的 PR 不会自动合并。
+风险分不评价代码质量。涉及身份验证、密钥、CI、构建脚本、工具自身，或 `repos.<name>.always_human` 所列路径的 PR 不会自动合并。
 
 改动超过 50 个文件或 3,000 行的 PR，以及来自 fork 的 PR，会在 Stage 1 之前被搁置。
 
