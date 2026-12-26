@@ -19,3 +19,22 @@ The test axis does not push hard because its source, *"Ask for unit, integration
 The Google eng-practices repository is archived (last push 2024-09-19); the quotations are from that date. ASVS is not run as a checklist: most of its requirements need configuration and runtime context that a PR diff does not show.
 
 Axis definitions are in [`examples/profiles/`](../examples/profiles/).
+
+## Where the design choices come from
+
+Most of these studies are not about pr-quorum's exact task, so they are reasons for a design, not proof that it works here.
+
+| Design choice | Source | What it says | What it does not show |
+|---|---|---|---|
+| Judges split the axes | Anthropic, [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) | "LLMs generally perform better when each consideration is handled by a separate LLM call, allowing focused attention on each specific aspect." | General advice, with no figures for code review |
+| Judges split the axes | Anthropic, [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) | "create clear, structured rubrics to grade each dimension of a task, and then grade each dimension with an isolated LLM-as-judge rather than using one to grade all dimensions" | About grading agent output, not reviewing PRs |
+| Judges do not see each other's results | Weng et al., [Do as We Do, Not as You Think](https://arxiv.org/abs/2501.13381), ICLR 2025 | Models that answered correctly alone sometimes switched to a wrong answer after seeing the group's | Reasoning questions, not code review |
+| **Against** splitting | Li et al., [When Single Agent Is Enough](https://arxiv.org/abs/2611.23283), 2026 preprint | "SA approaches perform comparably to- and sometimes outperform-MA systems" (SA: single-agent, MA: multi-agent) | Used GPT-4o mini, with LLM judges scoring the comments |
+| **Against** splitting | Rajan, [Do Specialist Agents Help Code Verifiers?](https://arxiv.org/abs/2511.16708), 2026 version, AAAI-27 workshop | "Splitting the same judge into four role-prompted specialists does not measurably help under any aggregation" | Pass or fail on functional correctness only, not security or performance |
+| **Against** splitting | Anthropic, [How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) | "a single LLM call with a single prompt outputting scores from 0.0-1.0 and a pass-fail grade was the most consistent and aligned with human judgements" | About grading research answers |
+| A separate challenger reads the code | Huang et al., [Large Language Models Cannot Self-Correct Reasoning Yet](https://arxiv.org/abs/2310.01798), ICLR 2024 | "LLMs struggle to self-correct their responses without external feedback, and at times, their performance even degrades after self-correction." | The challenger is also Claude. The paper does not test a second session that opens the code |
+| Severity grades | Google, [How to write code review comments](https://google.github.io/eng-practices/review/reviewer/comments.html) | "Consider labeling the severity of your comments, differentiating required changes from guidelines or suggestions." | The four grades and their definitions are pr-quorum's own |
+| A script scores the risk | Stureborg et al., [Large Language Models are Inconsistent and Biased Evaluators](https://arxiv.org/abs/2405.01724), 2024 preprint | LLM evaluators show "low 'inter-sample' agreement" | About rating summaries. It also found that finer scales worked better, so it does not support avoiding scores |
+| A risk score decides who looks | Abreu et al., Meta, [Moving Faster and Reducing Risk](https://arxiv.org/abs/2410.06351), 2024 preprint | Holding back the riskiest 5% of changes caught 18.7% of those that caused severe incidents | Meta's model learned from past incidents. pr-quorum's points and thresholds were set by hand |
+
+The risk figures in the README come from the repository with the most runs. A PR counts as the cause of a fix PR when `git blame` shows that it wrote at least half of the lines the fix changed.

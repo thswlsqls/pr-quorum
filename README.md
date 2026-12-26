@@ -15,6 +15,8 @@ A Claude Code plugin that reviews your GitHub PRs with several Claude sessions, 
 
 AI writes code faster than people can check it. pr-quorum reads each PR before a person does and, after the author responds, checks that the problems were really fixed.
 
+A quorum is the [minimum number of members](https://www.law.cornell.edu/wex/quorum) who must be present before a group can act. Here it means that one session's opinion is not enough to merge a PR: four judges review it on separate axes, and it must pass two gates before pr-quorum merges it. If the first review ran without judges, pr-quorum leaves the PR to a person. Nothing is put to a vote: one open comment on a defect that must be fixed is enough to stop a merge.
+
 | Problem | What pr-quorum does | What the run records show |
 |---|---|---|
 | "Fixed" is only the author's word | Stage 2 checks each comment against the fix commits | Of 890 comments, 34 (on 30 PRs) did not pass at first and passed after another fix. One was confirmed in the commits: the character reported as replaced was still there, and gone in the next commit |
@@ -32,13 +34,24 @@ Above: the bot's review of PR #67. The review follows the PR's language.
 
 **Cost and time:** on the repository with the most runs, 195 chains that reached Stage 3 on Sonnet cost a median of $7.0 in Claude usage (middle 80%: $4.2–10.1) and took a median of 20 minutes (12–33). On another repository, 21 chains cost $1.4–19.3, 7 of them not counting Stage 1. You also need a second GitHub account for the bot and an always-on machine.
 
+## Why it is designed this way
+
+| Design | Reason | Evidence and measured effect |
+|---|---|---|
+| Four judges split the review axes: design and data, concurrency and failures, interfaces and performance, tests and maintainability. They do not see each other's results | Each judge has fewer things to look for, and one judge's mistake does not sway the others. Every axis that applies needs its own verdict, so a skipped axis shows | Anthropic advises [a separate call for each consideration](https://www.anthropic.com/engineering/building-effective-agents) and [an isolated judge for each dimension](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). But two 2026 studies, on [code review](https://arxiv.org/abs/2611.23283) and [patch checking](https://arxiv.org/abs/2511.16708), found splitting no better than one agent. pr-quorum has not measured it |
+| A challenger opens the code and tries to refute severe findings, and three verifiers re-check the review | The session that made a finding should not be the one to confirm it | LLMs [struggle to correct their own reasoning without external feedback](https://arxiv.org/abs/2310.01798). How many wrong findings this removes has not been measured |
+| Each finding gets one of four grades (`critical`, `major`, `minor`, `nit`) with evidence. The review has no total score | The author sees what must be fixed and has no score to argue over | Google advises [labeling the severity of comments](https://google.github.io/eng-practices/review/reviewer/comments.html). The effect has not been measured |
+| Separately from the review, a script, not an LLM, scores the PR's merge risk from 0 to 100 by which files changed and how much | The same diff should always get the same score | LLM ratings [can vary between runs](https://arxiv.org/abs/2405.01724). Recomputing 173 recorded scores gave the same score every time. Of 573 merged PRs, including ones pr-quorum did not review, 13 of 259 `low` (5.0%) and 24 of 314 `medium` or higher (7.6%) were later traced as the cause of a fix PR. The gap is too small to rule out chance, so `low` does not mean safe |
+
+The judges are all Claude, so they can share the same blind spots. Quotations and the limits of each source are in [`docs/criteria-sources.md`](docs/criteria-sources.md#where-the-design-choices-come-from).
+
 ## How it works
 
 Add the bot account as a reviewer on a PR and the rest runs unattended.
 
 | Stage | What it does |
 |---|---|
-| Stage 1 · review | Four judges review the PR on separate axes without seeing each other's results. A challenger re-checks `critical`/`major` findings against the code, and three verifiers re-read the review. The bot posts one summary plus inline comments |
+| Stage 1 · review | Four judges review the PR, a challenger re-checks `critical`/`major` findings, and three verifiers check the evidence, the citations, and how the author might object. The bot posts one summary plus inline comments |
 | Author | A separate session fixes the code and pushes to the PR branch with your gh account. It never force-pushes, merges, or approves |
 | Stage 2 · followup | Replies in each thread with `addressed`, `partial`, `not-addressed`, or `regressed` (the fix introduced a new defect) |
 | Stage 3 · measured | Re-runs the build and tests on the fixed commit and looks for defects the review missed |
@@ -56,7 +69,7 @@ flowchart TD
   RG -- "medium or higher" --> H["needs-human<br/>a human reviews<br/>and merges"]
 ```
 
-The risk gate scores which files changed and by how much, not code quality. PRs that touch authentication, secrets, CI, build scripts, the harness itself, or a path in `repos.<name>.always_human` are never merged automatically.
+The risk score does not judge code quality. PRs that touch authentication, secrets, CI, build scripts, the harness itself, or a path in `repos.<name>.always_human` are never merged automatically.
 
 A PR over 50 changed files or 3,000 changed lines, or from a fork, is held before Stage 1.
 
