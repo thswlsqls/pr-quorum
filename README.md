@@ -19,11 +19,12 @@ A quorum is the [minimum number of members](https://www.law.cornell.edu/wex/quor
 
 | Problem | What pr-quorum does | What the run records show |
 |---|---|---|
+| Defects in AI-written code should be found before a person has to find them | In Stage 1, four judges review the PR | The first reviews of 200 PRs left 804 inline findings. Most are `minor` or `nit`; 14 PRs had a `major` one |
 | "Fixed" is only the author's word | Stage 2 checks each comment against the fix commits | Of 890 comments, 34 (on 30 PRs) did not pass at first and passed after another fix. One was confirmed in the commits: the character reported as replaced was still there, and gone in the next commit |
 | A fix can break something else | Stage 2 looks for defects the fix caused; Stage 3 re-runs the build and tests | Stage 2 found 8 `major` defects caused by fixes (8 PRs, mostly in tests), and all 8 were fixed again before the merge. One was confirmed by a build that failed, then passed |
 | Nobody can say how a PR was verified | Each run saves its findings and verdicts | 252 runs on 3 repositories (2026-08-20 to 11-27) left a record |
 
-The first two rows are from the repository with the most runs. Apart from the two confirmed cases, the verdicts and severities are Claude's own. The records do not show how many defects were missed, or whether pr-quorum finds more than other review tools.
+The first three rows are from the repository with the most runs. Apart from the two confirmed cases, the verdicts and severities are Claude's own. The records do not show how many defects were missed, or whether pr-quorum finds more than other review tools.
 
 <p align="center">
   <img src="assets/review-summary-en.png" alt="Review summary the bot left on PR #67" width="49%">
